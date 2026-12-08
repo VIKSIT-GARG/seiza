@@ -38,6 +38,7 @@ FORCE_DISPLAY=0
 WITH_BROWSER=0
 SET_SHELL=0
 DO_RESTORE=0
+DEV_MODE=0
 
 CYAN='\033[38;2;156;201;255m'
 LAVENDER='\033[38;2;196;181;253m'
@@ -67,6 +68,7 @@ Options:
   --force-display    Overwrite ~/.config/niri/cfg/display.kdl even if present
   --with-browser     Install firefox if no Wayland browser is currently installed
   --set-shell        Switch default login shell to fish after setup
+  --dev              Symlink ~/.local/bin & ~/.local/lib/seiza to this repo checkout
   --restore          Launch interactive rollback/restore helper
   -y, --yes          Assume yes to non-destructive package prompts
   -h, --help         Show this help message
@@ -81,6 +83,7 @@ while [ $# -gt 0 ]; do
     --force-display)  FORCE_DISPLAY=1 ;;
     --with-browser)   WITH_BROWSER=1 ;;
     --set-shell)      SET_SHELL=1 ;;
+    --dev)            DEV_MODE=1 ;;
     --restore)        DO_RESTORE=1 ;;
     -y|--yes)         AUTO_YES=1 ;;
     -h|--help)        usage; exit 0 ;;
@@ -308,10 +311,24 @@ deploy_files() {
   fi
 
   # Local scripts & seiza Python package
-  mkdir -p "${HOME}/.local/bin" "${HOME}/.local/lib/seiza"
-  cp -a "${REPO_DIR}/local/bin/." "${HOME}/.local/bin/"
-  chmod +x "${HOME}/.local/bin/"{seiza,theme-sync,syscheck,gpu-log,uptime-check,snap,rice-backup,rice-restore,clipboard-picker,universal-clip,niri-scratchpad}
-  cp -a "${REPO_DIR}/local/lib/seiza/." "${HOME}/.local/lib/seiza/"
+  mkdir -p "${HOME}/.local/bin"
+  if [ "$DEV_MODE" -eq 1 ]; then
+    for src_bin in "${REPO_DIR}/local/bin/"*; do
+      [ -f "$src_bin" ] || continue
+      chmod +x "$src_bin"
+      ln -sfn "$src_bin" "${HOME}/.local/bin/$(basename "$src_bin")"
+    done
+    rm -rf "${HOME}/.local/lib/seiza"
+    mkdir -p "${HOME}/.local/lib"
+    ln -sfn "${REPO_DIR}/local/lib/seiza" "${HOME}/.local/lib/seiza"
+    log "Linked ~/.local/bin and ~/.local/lib/seiza directly to repo (--dev)."
+  else
+    rm -f "${HOME}/.local/lib/seiza" 2>/dev/null || true
+    mkdir -p "${HOME}/.local/lib/seiza"
+    cp -a "${REPO_DIR}/local/bin/." "${HOME}/.local/bin/"
+    chmod +x "${HOME}/.local/bin/"{seiza,theme-sync,syscheck,gpu-log,uptime-check,snap,rice-backup,rice-restore,clipboard-picker,universal-clip,niri-scratchpad}
+    cp -a "${REPO_DIR}/local/lib/seiza/." "${HOME}/.local/lib/seiza/"
+  fi
 
   # Desktop entries (templated with real $HOME)
   mkdir -p "${HOME}/.local/share/applications"

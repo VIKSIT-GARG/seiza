@@ -8,7 +8,7 @@ Personal operating environment built on **CachyOS**, **Niri 26.04 (Wayland)**, *
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Super + Space` | **Universal Command Centre** (`seiza palette` — apps, files, calc, clips, bookmarks, workspaces, commands) |
+| `Super + Space` | **Universal Command Centre** (`seiza palette` — windows, apps, projects, files, calc, clips, bookmarks, workspaces, commands) |
 | `Super + G` | **AI, ML & System Health Dashboard** (`seiza dashboard`) |
 | `Super + P` | **Wayland Display Studio** (`seiza display`) |
 | `Super + Shift + Enter` | **Welcome Terminal** (`seiza welcome` with wide/compact Fastfetch) |
@@ -33,7 +33,7 @@ Run `seiza help` at any time:
 
 - **Core & Diagnostics:** `seiza welcome`, `seiza status [--json]`, `seiza doctor`, `seiza network [--ping|--ports]`
 - **AI & GPU:** `seiza gpu [--watch|--gui|--json]`, `seiza gpu --estimate <paramsB> --quant <q> --ctx <tokens>`, `seiza dashboard`
-- **Safe Updates & Upgrade Receipts:** `seiza update [--check|--receipts|--last]`
+- **Safe Updates & Upgrade Receipts:** `seiza update [--check|--receipts|--last|--no-flatpak]`
   - Receipts are archived under `~/.local/state/seiza/receipts/` (`receipt_*.json` and `.md`), capturing timestamps, duration, upgraded/installed/removed package versions, disk delta, alerts, and Snapper/Limine snapshot IDs.
 - **Maintenance:** `seiza clean [--dry-run]` (always previews and prompts before removing caches or orphans)
 - **Displays:** `seiza display [list|internal|extend|mirror|present|profiles]` (GUI includes visual layout canvas and 15-second auto-revert confirmation)

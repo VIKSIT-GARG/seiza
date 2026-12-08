@@ -30,3 +30,8 @@ complete -c seiza -n "__fish_seen_subcommand_from workspace" -a "development ai-
 complete -c seiza -n "__fish_seen_subcommand_from display" -a "list status internal extend mirror present profiles"
 complete -c seiza -n "__fish_seen_subcommand_from theme" -a "status seiza dynamic next prev random list set"
 complete -c seiza -n "__fish_seen_subcommand_from snippets" -a "list add copy clear-history"
+complete -c seiza -n "__fish_seen_subcommand_from update" -l check -d "Preview pending updates"
+complete -c seiza -n "__fish_seen_subcommand_from update" -l receipts -d "View upgrade receipts"
+complete -c seiza -n "__fish_seen_subcommand_from update" -l last -d "View latest upgrade receipt"
+complete -c seiza -n "__fish_seen_subcommand_from update" -l repo-only -d "Use pacman only"
+complete -c seiza -n "__fish_seen_subcommand_from update" -l no-flatpak -d "Skip Flatpak updates"

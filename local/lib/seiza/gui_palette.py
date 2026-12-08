@@ -72,7 +72,7 @@ class CommandPalette(QDialog):
 
         # Search bar
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search apps, files, calc (=), commands, workspaces, clips, keys, bookmarks...")
+        self.search.setPlaceholderText("Search windows, apps, projects, files, calc (=), commands, clips, keys, bookmarks...")
         self.search.setStyleSheet(
             f"font-size: 15px; padding: 11px 14px; border: 1.5px solid {PAL['primary']}; "
             f"background-color: {PAL['surface']}; border-radius: 12px;"
@@ -86,7 +86,7 @@ class CommandPalette(QDialog):
         cats_row = QHBoxLayout()
         cats_row.setSpacing(6)
         self.cat_btns: Dict[str, QPushButton] = {}
-        for cat in ("All", "Action", "Workspace", "Command", "App", "Clipboard", "Shortcut", "Bookmark", "File"):
+        for cat in ("All", "Window", "Action", "Workspace", "Command", "App", "Clipboard", "Shortcut", "Bookmark", "File"):
             b = QPushButton(cat)
             b.setObjectName("NavTab")
             b.setProperty("active", "true" if cat == "All" else "false")
@@ -140,6 +140,9 @@ class CommandPalette(QDialog):
 
     def _build_fast_index(self) -> None:
         items: List[Dict[str, Any]] = []
+
+        # Open Niri windows (jump straight to a running window)
+        items.extend(indexers.load_niri_windows())
 
         # Built-in seiza. Actions & System Tools
         actions = [
@@ -243,6 +246,7 @@ class CommandPalette(QDialog):
                 }
             )
         extra.extend(indexers.load_bookmarks())
+        extra.extend(indexers.scan_project_dirs())
         extra.extend(indexers.scan_home_files())
         self.entries.extend(extra)
         self._update_filter(self.search.text())
@@ -266,8 +270,12 @@ class CommandPalette(QDialog):
 
         tokens = [t for t in q.split() if t]
         for item in self.entries:
-            if self.active_cat != "All" and item["kind"] != self.active_cat:
-                continue
+            if self.active_cat != "All":
+                if self.active_cat == "File":
+                    if item["kind"] not in ("File", "Folder"):
+                        continue
+                elif item["kind"] != self.active_cat:
+                    continue
             hay = f"{item['kind']} {item['title']} {item.get('subtitle', '')}".lower()
             if all(tok in hay for tok in tokens):
                 self.filtered.append(item)
@@ -275,6 +283,7 @@ class CommandPalette(QDialog):
                     break
 
         kind_colors = {
+            "Window": PAL["amber"],
             "Calc": PAL["mint"],
             "Action": PAL["primary"],
             "Workspace": PAL["tertiary"],
@@ -337,6 +346,8 @@ class CommandPalette(QDialog):
     def _run_entry(self, entry: Dict[str, Any]) -> None:
         if "cmd" in entry:
             _spawn(entry["cmd"])
+        elif "focus_window_id" in entry:
+            _spawn(["niri", "msg", "action", "focus-window", "--id", str(entry["focus_window_id"])])
         elif "workspace" in entry:
             workspaces.launch_preset(entry["workspace"])
         elif "exec_str" in entry:

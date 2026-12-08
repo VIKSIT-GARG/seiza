@@ -2,7 +2,7 @@
 """
 theme-sync: seiza. universal desktop theme synchronizer.
 Synchronizes colors across Noctalia, Niri, Alacritty, Btop, CAVA, Fuzzel,
-GTK 3/4, Spicetify, Vesktop, VSCodium, Antigravity IDE, Firefox, and Zen.
+GTK 3/4, Spicetify, Sidra, Vesktop, VSCodium, Antigravity IDE, Firefox, and Zen.
 Default (--seiza / --pinned): locks to the cohesive seiza. celestial palette.
 Dynamic (--dynamic or <image>): blends wallpaper accents into midnight surfaces.
 """
@@ -10,6 +10,7 @@ Dynamic (--dynamic or <image>): blends wallpaper accents into midnight surfaces.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -49,9 +50,12 @@ def get_current_wallpaper():
     except Exception:
         pass
 
-    fallback = Path.home() / "Pictures/Wallpapers/Seiza/seiza-moonlit-peaks.png"
-    if fallback.is_file():
-        return str(fallback)
+    for fallback in (
+        Path.home() / "Pictures/Wallpapers/Seiza/seiza-moonlit-peaks.png",
+        Path.home() / "Pictures/Wallpapers/Celestia/celestia-moonlit-peaks.png",
+    ):
+        if fallback.is_file():
+            return str(fallback)
     return None
 
 
@@ -190,6 +194,47 @@ misc               = {p}
 """
     color_ini.write_text(content)
     subprocess.Popen(["spicetify", "refresh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def build_sidra_theme(pal):
+    """Build Sidra custom-theme.json payload matching upstream SchemeColours."""
+    return {
+        "dark": {
+            "base": pal["background"],
+            "mantle": pal["surface_sunken"],
+            "crust": "#060811",
+            "surface0": pal["surface"],
+            "surface1": pal["hover"],
+            "surface2": pal["border"],
+            "overlay": pal["dim"],
+            "text": pal["foreground"],
+            "subtext1": pal["muted"],
+            "subtext0": pal["dim"],
+            "accent": pal["primary"],
+            "accentHover": pal["secondary"],
+        }
+    }
+
+
+def update_sidra(pal):
+    targets = []
+    native_dir = CONFIG_DIR / "sidra"
+    if native_dir.is_dir() or shutil.which("sidra"):
+        targets.append(native_dir / "custom-theme.json")
+
+    flatpak_var = Path.home() / ".var/app/world.wimpys.sidra"
+    flatpak_user_app = Path.home() / ".local/share/flatpak/app/world.wimpys.sidra"
+    flatpak_sys_app = Path("/var/lib/flatpak/app/world.wimpys.sidra")
+    if flatpak_var.exists() or flatpak_user_app.exists() or flatpak_sys_app.exists():
+        targets.append(flatpak_var / "config/sidra/custom-theme.json")
+
+    if not targets:
+        return
+
+    payload = json.dumps(build_sidra_theme(pal), indent=2) + "\n"
+    for target in targets:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(payload)
 
 
 def update_editor_settings(file_path, pal):
@@ -519,13 +564,14 @@ def main():
     update_cava(pal)
     update_fuzzel(pal)
     update_spotify(pal)
+    update_sidra(pal)
     update_editor_settings(CONFIG_DIR / "VSCodium/User/settings.json", pal)
     update_editor_settings(CONFIG_DIR / "Antigravity IDE/User/settings.json", pal)
     update_browsers(pal)
     update_discord(pal)
     update_gtk(pal)
 
-    print("\033[1;32m[theme-sync]\033[0m ✔ Synchronized Noctalia, Niri, Alacritty, Btop, CAVA, Fuzzel, GTK 3/4, Editors, Browsers & Apps.")
+    print("\033[1;32m[theme-sync]\033[0m ✔ Synchronized Noctalia, Niri, Alacritty, Btop, CAVA, Fuzzel, GTK 3/4, Sidra, Editors, Browsers & Apps.")
 
 
 if __name__ == "__main__":

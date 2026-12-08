@@ -335,13 +335,15 @@ def _print_receipt(r: Dict[str, Any]) -> None:
     snap_txt = f"pre={snaps.get('pre') or '-'} post={snaps.get('post') or '-'}"
     delta = r.get("disk_delta_mb")
     delta_txt = f"{delta:+.1f} MiB" if isinstance(delta, (int, float)) else "N/A"
+    fp_cnt = len(r.get("flatpak_updated", []))
+    fp_str = f"   [accent]Flatpak:[/] {fp_cnt}" if fp_cnt else ""
     body = (
         f"[key]Started:[/] {r.get('started_at')}   [key]Duration:[/] {r.get('duration_sec')}s   "
         f"[key]Disk Delta:[/] {delta_txt}\n"
         f"[key]Command:[/] {r.get('command')}   [key]Snapshots:[/] {snap_txt}\n"
         f"[ok]Upgraded:[/] {len(r.get('upgraded', []))}   "
         f"[accent]Installed:[/] {len(r.get('installed', []))}   "
-        f"[warn]Removed:[/] {len(r.get('removed', []))}   "
+        f"[warn]Removed:[/] {len(r.get('removed', []))}{fp_str}   "
         f"[err]Alerts:[/] {len(r.get('alerts', []))}"
     )
     console.print(Panel(body, border_style=PAL["border"], title=f"[brand]Receipt · {r.get('started_at')}[/]"))
@@ -351,6 +353,9 @@ def _print_receipt(r: Dict[str, Any]) -> None:
         console.print(f"  [accent]+[/] {u['pkg']} [dim]({u['ver']})[/]")
     for u in r.get("removed", [])[:10]:
         console.print(f"  [warn]-[/] {u['pkg']} [dim]({u['ver']})[/]")
+    for u in r.get("flatpak_updated", [])[:10]:
+        ver_txt = f" [dim]({u['version']})[/]" if u.get("version") else ""
+        console.print(f"  [accent]◈[/] {u['name']}{ver_txt}")
     for a in r.get("alerts", []):
         console.print(f"  [err]![/] {a}")
 
@@ -381,6 +386,16 @@ def cmd_update(args: argparse.Namespace) -> int:
     if len(repo_updates) > 15:
         console.print(f"  [dim]... and {len(repo_updates) - 15} more[/]")
 
+    include_flatpak = not getattr(args, "no_flatpak", False) and not args.repo_only
+    if include_flatpak and shutil.which("flatpak"):
+        fp_updates = receipts.get_flatpak_updates()
+        console.print(f"[accent]Available Flatpak updates:[/] {len(fp_updates)}")
+        for u in fp_updates[:10]:
+            ver_txt = f" ({u['version']})" if u.get("version") else ""
+            console.print(f"  · {u['name']} [dim]{u['id']}{ver_txt}[/]")
+        if len(fp_updates) > 10:
+            console.print(f"  [dim]... and {len(fp_updates) - 10} more[/]")
+
     if args.check:
         return 0
 
@@ -389,7 +404,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 0
 
     if Confirm.ask("Proceed with full system upgrade and generate upgrade receipt?", default=False):
-        rec = receipts.run_safe_update(repo_only=args.repo_only)
+        rec = receipts.run_safe_update(repo_only=args.repo_only, include_flatpak=include_flatpak)
         console.print()
         _print_receipt(rec)
         console.print(f"[dim]Saved receipt: {rec.get('receipt_path')}[/]")
@@ -505,10 +520,21 @@ def cmd_display(args: argparse.Namespace) -> int:
     return 1
 
 
+def _wallpaper_dirs() -> List[Path]:
+    return [
+        d
+        for d in (
+            Path.home() / "Pictures/Wallpapers/Seiza",
+            Path.home() / "Pictures/Wallpapers/Celestia",
+        )
+        if d.is_dir()
+    ]
+
+
 def cmd_theme(args: argparse.Namespace) -> int:
     sub = args.action or "status"
     sync = str(Path.home() / ".local/bin/theme-sync")
-    wdir = Path.home() / "Pictures/Wallpapers/Celestia"
+    wdirs = _wallpaper_dirs()
     if sub == "status":
         subprocess.run([sync, "--status"])
         w = subprocess.run(["noctalia", "msg", "wallpaper-get"], capture_output=True, text=True).stdout.strip()
@@ -529,13 +555,25 @@ def cmd_theme(args: argparse.Namespace) -> int:
         return 0
     if sub in ("list", "wallpapers"):
         print_header("seiza. Celestial Wallpapers")
-        for p in sorted(wdir.glob("*")):
+        found = []
+        for wdir in wdirs:
+            found.extend(sorted(p for p in wdir.glob("*") if p.is_file()))
+        if not found:
+            console.print("[muted]No wallpapers found under ~/Pictures/Wallpapers/{Seiza,Celestia}.[/]")
+            return 0
+        for p in found:
             console.print(f"  · [accent]{p.name}[/] [dim]({p})[/]")
         return 0
     if sub == "set" and args.value:
         p = Path(args.value)
-        if not p.exists() and (wdir / args.value).exists():
-            p = wdir / args.value
+        if not p.exists():
+            for wdir in wdirs:
+                if (wdir / args.value).exists():
+                    p = wdir / args.value
+                    break
+        if not p.exists():
+            console.print(f"[err]✗ Wallpaper not found:[/] {args.value}")
+            return 1
         subprocess.run(["noctalia", "msg", "wallpaper-set", str(p.resolve())], check=True)
         time.sleep(0.3)
         subprocess.run([sync])
@@ -735,6 +773,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_up.add_argument("--receipts", action="store_true")
     sp_up.add_argument("--last", action="store_true")
     sp_up.add_argument("--repo-only", action="store_true")
+    sp_up.add_argument("--no-flatpak", action="store_true", help="Skip Flatpak updates")
     sp_up.set_defaults(func=cmd_update)
 
     sub.add_parser("doctor", help="Diagnose failed services and configs").set_defaults(func=cmd_doctor)

@@ -8,6 +8,7 @@ import json
 import math
 import operator
 import os
+import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
@@ -201,4 +202,67 @@ def scan_home_files(max_items: int = 350) -> List[Dict[str, str]]:
                     results.append({"kind": "File", "title": fn, "subtitle": str(p).replace(str(home), "~"), "path": str(p)})
             if len(results) >= max_items:
                 return results[:max_items]
+    return results
+
+
+def parse_niri_windows(raw_json: str) -> List[Dict[str, str]]:
+    try:
+        data = json.loads(raw_json)
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    entries: List[Dict[str, str]] = []
+    for win in data:
+        if not isinstance(win, dict) or win.get("id") is None:
+            continue
+        wid = str(win["id"])
+        title = (win.get("title") or "").strip()
+        app_id = (win.get("app_id") or "").strip()
+        ws = win.get("workspace_id")
+        focused = bool(win.get("is_focused"))
+        ws_txt = f"workspace {ws}" if ws is not None else "workspace ?"
+        state_txt = " · focused" if focused else ""
+        entries.append(
+            {
+                "kind": "Window",
+                "title": title or app_id or f"Window {wid}",
+                "subtitle": f"Open window · {app_id or 'app'} · {ws_txt}{state_txt}",
+                "focus_window_id": wid,
+            }
+        )
+    return entries
+
+
+def load_niri_windows() -> List[Dict[str, str]]:
+    if not shutil.which("niri"):
+        return []
+    try:
+        proc = subprocess.run(["niri", "msg", "-j", "windows"], capture_output=True, text=True, timeout=1.5)
+        if proc.returncode != 0:
+            return []
+        return parse_niri_windows(proc.stdout)
+    except Exception:
+        return []
+
+
+def scan_project_dirs(max_items: int = 80) -> List[Dict[str, str]]:
+    home = Path.home()
+    proj_root = home / "Projects"
+    if not proj_root.is_dir():
+        return []
+    results: List[Dict[str, str]] = []
+    for p in sorted(proj_root.iterdir(), key=lambda x: x.name.lower()):
+        if not p.is_dir() or p.name.startswith("."):
+            continue
+        results.append(
+            {
+                "kind": "Folder",
+                "title": p.name,
+                "subtitle": f"Project · ~/{p.relative_to(home)}",
+                "path": str(p),
+            }
+        )
+        if len(results) >= max_items:
+            break
     return results

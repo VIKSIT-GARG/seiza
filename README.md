@@ -42,7 +42,7 @@ A minimalist, cohesive **CachyOS + Niri (Wayland) + Noctalia Shell** desktop env
 - **Compositor:** `niri` (Wayland) with custom springs, gradient focus ring (`#C4B5FD` -> `#9CC9FF`), scratchpad console, and floating rules for utility overlays.
 - **Desktop Shell:** `noctalia` (three-island top bar, frosted-free crisp panels, Control Center shortcuts, lockscreen, region screenshot & annotation, clipboard history, native `seiza.` hub plugin).
 - **Terminal & Prompt:** `alacritty` + `fish` + lean `starship` (`<2ms` in `$HOME`, project-scoped Python detection, exit status & duration badges, zero expensive per-prompt hardware polling) + `fastfetch` wide & compact modes.
-- **Unified App Palette:** GTK 3/4 (`adw-gtk3-dark` overrides), Qt (`gtk3` platform theme), Fuzzel, Micro editor, Zathura, CAVA, and `theme-sync`.
+- **Unified App Palette:** GTK 3/4 (`adw-gtk3-dark` overrides), Qt (`gtk3` platform theme), Fuzzel, Micro editor, Zathura, CAVA, Sidra, and `theme-sync`.
 
 ---
 
@@ -69,6 +69,7 @@ Useful installer options:
 ./run.sh --skip-packages    # Deploy dotfiles, wallpapers, CLI & GUIs without running pacman
 ./run.sh --with-browser     # Install Firefox if no Wayland browser is present
 ./run.sh --set-shell        # Set fish as default login shell
+./run.sh --dev              # Symlink ~/.local/bin & ~/.local/lib/seiza to repo checkout
 ./run.sh --restore          # Restore your pre-seiza backup snapshot cleanly
 ```
 
@@ -86,9 +87,9 @@ Every run automatically snapshots overwritten configs to `~/.config/rice_backups
 | `seiza dashboard` | Launch the PyQt6 **AI, ML & System Health Dashboard** (on-demand polling only while open) |
 | `seiza display [list\|internal\|extend\|mirror\|present]` | Wayland/Niri multi-monitor manager with `wl-mirror` & **15s auto-revert safety dialog** |
 | `seiza workspace [preset\|--list]` | Launch curated environments (`development`, `ai-research`, `electronics`, `focus`, `everyday`) |
-| `seiza palette` | **Universal Command Centre** — apps, inline math, workspaces, commands, clipboard, keybinds, bookmarks & files |
+| `seiza palette` | **Universal Command Centre** — windows, apps, projects, inline math, workspaces, commands, clipboard, keybinds, bookmarks & files |
 | `seiza studio` / `notes` / `pomodoro` | **Focus Studio** — Markdown scratchpad, Pomodoro timer with DND toggle & sensitive-safe pinned snippets |
-| `seiza update [--check\|--receipts\|--last]` | Safe full upgrades with Pacman upgrade receipts & rollback snapshot tracking |
+| `seiza update [--check\|--receipts\|--last]` | Safe full upgrades (`paru`/`pacman` + Flatpak) with upgrade receipts & rollback snapshot tracking |
 | `seiza clean [--dry-run]` | Preview & selectively clean caches, orphans & journal |
 | `seiza doctor` / `network` | Diagnostics for compositor/shell configs, systemd units, NVIDIA persistence, Wi-Fi/DNS/ports |
 | `seiza color` / `ocr` / `record` | Pixel color picker (`grim`), region OCR (`tesseract`), and screen recording toggle |

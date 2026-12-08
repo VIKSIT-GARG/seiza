@@ -122,6 +122,39 @@ def load_saved_receipts(limit: int = 20) -> List[Dict[str, Any]]:
     return hist
 
 
+def parse_flatpak_updates_output(stdout: str) -> List[Dict[str, str]]:
+    updates: List[Dict[str, str]] = []
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        app_id = parts[0].strip()
+        if not app_id or app_id == "Application ID":
+            continue
+        name = parts[1].strip() if len(parts) > 1 else app_id
+        version = parts[2].strip() if len(parts) > 2 else ""
+        branch = parts[3].strip() if len(parts) > 3 else ""
+        updates.append({"id": app_id, "name": name or app_id, "version": version, "branch": branch})
+    return updates
+
+
+def get_flatpak_updates() -> List[Dict[str, str]]:
+    if not shutil.which("flatpak"):
+        return []
+    try:
+        proc = subprocess.run(
+            ["flatpak", "remote-ls", "--updates", "--columns=application,name,version,branch"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            return []
+        return parse_flatpak_updates_output(proc.stdout)
+    except Exception:
+        return []
+
+
 def save_receipt(receipt: Dict[str, Any]) -> Path:
     RECEIPTS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -129,6 +162,7 @@ def save_receipt(receipt: Dict[str, Any]) -> Path:
     md_path = RECEIPTS_DIR / f"receipt_{stamp}.md"
     json_path.write_text(json.dumps(receipt, indent=2))
 
+    fp_updated = receipt.get("flatpak_updated", [])
     lines = [
         f"# seiza. System Upgrade Receipt — {receipt.get('started_at', stamp)}",
         "",
@@ -139,7 +173,8 @@ def save_receipt(receipt: Dict[str, Any]) -> Path:
         f"- **Rollback Snapshots:** `{receipt.get('snapshots', {})}`",
         "",
         f"## Package Changes ({len(receipt.get('upgraded', []))} upgraded, "
-        f"{len(receipt.get('installed', []))} installed, {len(receipt.get('removed', []))} removed)",
+        f"{len(receipt.get('installed', []))} installed, {len(receipt.get('removed', []))} removed, "
+        f"{len(fp_updated)} Flatpak updated)",
     ]
     for item in receipt.get("upgraded", []):
         lines.append(f"- ↑ `{item['pkg']}` ({item['ver']})")
@@ -147,6 +182,9 @@ def save_receipt(receipt: Dict[str, Any]) -> Path:
         lines.append(f"- + `{item['pkg']}` ({item['ver']})")
     for item in receipt.get("removed", []):
         lines.append(f"- - `{item['pkg']}` ({item['ver']})")
+    for item in fp_updated:
+        ver_txt = f" ({item['version']})" if item.get("version") else ""
+        lines.append(f"- ◈ `{item['id']}`{ver_txt}")
     if receipt.get("alerts"):
         lines += ["", "## Alerts / Notices"] + [f"- {a}" for a in receipt["alerts"]]
     lines += [
@@ -159,17 +197,26 @@ def save_receipt(receipt: Dict[str, Any]) -> Path:
     return json_path
 
 
-def run_safe_update(repo_only: bool = False) -> Dict[str, Any]:
+def run_safe_update(repo_only: bool = False, include_flatpak: bool = True) -> Dict[str, Any]:
     if Path("/var/lib/pacman/db.lck").exists():
         raise RuntimeError("/var/lib/pacman/db.lck exists — another package manager is active or stale lock needs inspection.")
 
     helper = "pacman" if repo_only or not shutil.which("paru") else "paru"
     cmd = ["sudo", "pacman", "-Syu"] if helper == "pacman" else ["paru", "-Syu"]
+    pre_flatpaks = get_flatpak_updates() if (include_flatpak and not repo_only) else []
 
     pre_offset = PACMAN_LOG.stat().st_size if PACMAN_LOG.is_file() else 0
     pre_used = shutil.disk_usage("/").used
     t0 = time.time()
     proc = subprocess.run(cmd)
+    flatpak_updated: List[Dict[str, str]] = []
+    fp_alert: Optional[str] = None
+    if pre_flatpaks:
+        fp_proc = subprocess.run(["flatpak", "update", "-y"])
+        post_ids = {(u["id"], u["branch"]) for u in get_flatpak_updates()}
+        flatpak_updated = [u for u in pre_flatpaks if (u["id"], u["branch"]) not in post_ids]
+        if fp_proc.returncode != 0:
+            fp_alert = f"Flatpak update exited with non-zero code {fp_proc.returncode}"
     duration = round(time.time() - t0, 1)
     post_used = shutil.disk_usage("/").used
     delta_mb = round((post_used - pre_used) / (1024**2), 1)
@@ -179,13 +226,14 @@ def run_safe_update(repo_only: bool = False) -> Dict[str, Any]:
         "started_at": datetime.now().isoformat(timespec="seconds"),
         "ended_at": datetime.now().isoformat(timespec="seconds"),
         "duration_sec": duration,
-        "command": " ".join(cmd),
+        "command": " ".join(cmd) + (" && flatpak update -y" if pre_flatpaks else ""),
         "exit_code": proc.returncode,
         "disk_delta_mb": delta_mb,
         "upgraded": [],
         "installed": [],
         "removed": [],
         "reinstalled": [],
+        "flatpak_updated": flatpak_updated,
         "snapshots": {"pre": None, "post": None},
         "alerts": [],
         "source": "seiza update",
@@ -203,6 +251,8 @@ def run_safe_update(repo_only: bool = False) -> Dict[str, Any]:
 
     if proc.returncode != 0:
         merged["alerts"].append(f"Update command exited with non-zero code {proc.returncode}")
+    if fp_alert:
+        merged["alerts"].append(fp_alert)
 
     receipt_path = save_receipt(merged)
     merged["receipt_path"] = str(receipt_path)
